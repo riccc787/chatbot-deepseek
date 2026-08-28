@@ -1,0 +1,71 @@
+import os
+import threading
+from openai import OpenAI
+from flask import Flask, request, jsonify
+
+app = Flask(__name__)
+
+# Configurar el cliente de DeepSeek
+client = OpenAI(
+    api_key=os.environ.get("DEEPSEEK_API_KEY"),
+    base_url="https://api.deepseek.com"
+)
+
+@app.route('/')
+def home():
+    return "✅ Chatbot DeepSeek está funcionando!", 200
+
+@app.route('/chat', methods=['POST'])
+def chat():
+    data = request.json
+    mensaje = data.get('mensaje', '')
+    
+    try:
+        respuesta = client.chat.completions.create(
+            model="deepseek-chat",
+            messages=[
+                {"role": "system", "content": "Eres un asistente útil y amigable."},
+                {"role": "user", "content": mensaje}
+            ]
+        )
+        return jsonify({"respuesta": respuesta.choices[0].message.content})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+# Función para el chat por consola (opcional, solo para pruebas)
+def chat_consola():
+    print("🤖 Chatbot con DeepSeek")
+    print("Escribe 'salir' para terminar")
+    print("-" * 40)
+    
+    while True:
+        mensaje = input("\nTú: ")
+        
+        if mensaje.lower() == "salir":
+            print("¡Hasta luego! 👋")
+            break
+        
+        try:
+            respuesta = client.chat.completions.create(
+                model="deepseek-chat",
+                messages=[
+                    {"role": "system", "content": "Eres un asistente útil y amigable."},
+                    {"role": "user", "content": mensaje}
+                ]
+            )
+            print(f"\nDeepSeek: {respuesta.choices[0].message.content}")
+        except Exception as e:
+            print(f"❌ Error: {e}")
+
+if __name__ == "__main__":
+    # En Render, solo necesitamos el servidor web, no el chat por consola
+    # Pero lo dejamos por si quieres probar localmente
+    if os.environ.get("RENDER"):
+        # Ejecutar solo el servidor web en Render
+        app.run(host='0.0.0.0', port=8080)
+    else:
+        # Ejecutar el chat por consola en local
+        web_thread = threading.Thread(target=lambda: app.run(host='0.0.0.0', port=8080, debug=False, use_reloader=False))
+        web_thread.daemon = True
+        web_thread.start()
+        chat_consola()
